@@ -1,0 +1,2263 @@
+--!native
+--[[
+    ============================================================================
+    HarmonyMobileGUI.lua (Luau) — Мобильная UI-библиотека и готовый дашборд для Roblox
+    ============================================================================
+    Версия:      2.0.0
+    Назначение:  Адаптивный, сенсорно-ориентированный GUI для смартфонов,
+                 планшетов и ПК (Landscape / Portrait).
+    Совместимость:
+                 - Roblox Studio (LocalScript в StarterPlayerScripts / StarterGui)
+                 - Игровые среды с доступом к PlayerGui / CoreGui
+    Особенности:
+                 * Настоящая поддержка мультитача (drag привязан к InputObject)
+                 * Автоматическое масштабирование под экран и поворот устройства
+                 * 4 цветовые темы с плавным Tween-переходом + режим «Стекло»
+                 * Защита от случайного скролла при перетаскивании ползунков
+                 * Сворачивание в плавающую кнопку (различает тап и перетаскивание)
+                 * Система уведомлений (Toasts) с таймером и свайпом/тапом
+                 * Модальные окна подтверждения и чистая выгрузка (Destroy)
+                 * Готовый дашборд из 5 вкладок с телеметрией (FPS, Ping, Viewport)
+    ============================================================================
+]]
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Lighting = game:GetService("Lighting")
+local StatsService = game:GetService("Stats")
+local SoundService = game:GetService("SoundService")
+
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+-- ============================================================================
+-- 1. КОНФИГУРАЦИЯ И ТЕМЫ ОФОРМЛЕНИЯ
+-- ============================================================================
+
+local CONFIG = {
+	GuiName = "HarmonyMobileGUI_v2",
+	Title = "HARMONY UI",
+	Subtitle = "Mobile Edition • v2.0",
+	DefaultTheme = "ObsidianGlass",
+	DefaultScale = 1.0,
+	MinScale = 0.72,
+	MaxScale = 1.28,
+	BaseCornerRadius = 12,
+	DragTapThreshold = 9, -- Макс. смещение в пикселях, считающееся тапом
+	MaxToasts = 4,
+	AnimationSpeed = 0.22,
+	BlurEffectName = "HarmonyMobileUI_Blur",
+	SoundEnabled = false,
+}
+
+local THEMES = {
+	ObsidianGlass = {
+		DisplayName = "Обсидиановое стекло",
+		Swatch = Color3.fromRGB(98, 134, 255),
+		Background = Color3.fromRGB(16, 18, 26),
+		Surface = Color3.fromRGB(24, 28, 40),
+		SurfaceElevated = Color3.fromRGB(34, 39, 56),
+		SurfaceActive = Color3.fromRGB(45, 53, 76),
+		Border = Color3.fromRGB(68, 78, 108),
+		TextPrimary = Color3.fromRGB(242, 245, 255),
+		TextSecondary = Color3.fromRGB(156, 166, 194),
+		TextMuted = Color3.fromRGB(108, 118, 146),
+		Accent = Color3.fromRGB(98, 134, 255),
+		AccentSoft = Color3.fromRGB(46, 62, 116),
+		Success = Color3.fromRGB(62, 207, 142),
+		Warning = Color3.fromRGB(245, 181, 68),
+		Danger = Color3.fromRGB(240, 92, 104),
+		GlassBgAlpha = 0.14,
+		GlassSurfaceAlpha = 0.22,
+		ShadowAlpha = 0.45,
+	},
+	MidnightViolet = {
+		DisplayName = "Полуночный аметист",
+		Swatch = Color3.fromRGB(168, 104, 255),
+		Background = Color3.fromRGB(18, 14, 28),
+		Surface = Color3.fromRGB(28, 22, 44),
+		SurfaceElevated = Color3.fromRGB(40, 31, 62),
+		SurfaceActive = Color3.fromRGB(54, 42, 82),
+		Border = Color3.fromRGB(94, 72, 132),
+		TextPrimary = Color3.fromRGB(247, 242, 255),
+		TextSecondary = Color3.fromRGB(180, 164, 208),
+		TextMuted = Color3.fromRGB(122, 108, 150),
+		Accent = Color3.fromRGB(168, 104, 255),
+		AccentSoft = Color3.fromRGB(70, 44, 112),
+		Success = Color3.fromRGB(74, 214, 156),
+		Warning = Color3.fromRGB(248, 190, 82),
+		Danger = Color3.fromRGB(244, 96, 128),
+		GlassBgAlpha = 0.12,
+		GlassSurfaceAlpha = 0.20,
+		ShadowAlpha = 0.48,
+	},
+	EmeraldCore = {
+		DisplayName = "Изумрудное ядро",
+		Swatch = Color3.fromRGB(48, 206, 148),
+		Background = Color3.fromRGB(12, 22, 20),
+		Surface = Color3.fromRGB(18, 34, 30),
+		SurfaceElevated = Color3.fromRGB(26, 48, 42),
+		SurfaceActive = Color3.fromRGB(36, 66, 58),
+		Border = Color3.fromRGB(58, 102, 90),
+		TextPrimary = Color3.fromRGB(238, 255, 248),
+		TextSecondary = Color3.fromRGB(148, 190, 176),
+		TextMuted = Color3.fromRGB(98, 134, 122),
+		Accent = Color3.fromRGB(48, 206, 148),
+		AccentSoft = Color3.fromRGB(26, 86, 66),
+		Success = Color3.fromRGB(68, 228, 162),
+		Warning = Color3.fromRGB(242, 192, 74),
+		Danger = Color3.fromRGB(238, 96, 106),
+		GlassBgAlpha = 0.13,
+		GlassSurfaceAlpha = 0.22,
+		ShadowAlpha = 0.44,
+	},
+	SlateLight = {
+		DisplayName = "Дневной графит",
+		Swatch = Color3.fromRGB(56, 114, 232),
+		Background = Color3.fromRGB(236, 240, 248),
+		Surface = Color3.fromRGB(248, 250, 255),
+		SurfaceElevated = Color3.fromRGB(224, 230, 242),
+		SurfaceActive = Color3.fromRGB(206, 216, 236),
+		Border = Color3.fromRGB(182, 194, 216),
+		TextPrimary = Color3.fromRGB(22, 28, 42),
+		TextSecondary = Color3.fromRGB(76, 88, 112),
+		TextMuted = Color3.fromRGB(118, 130, 156),
+		Accent = Color3.fromRGB(56, 114, 232),
+		AccentSoft = Color3.fromRGB(208, 224, 252),
+		Success = Color3.fromRGB(24, 164, 106),
+		Warning = Color3.fromRGB(208, 136, 22),
+		Danger = Color3.fromRGB(214, 62, 78),
+		GlassBgAlpha = 0.08,
+		GlassSurfaceAlpha = 0.12,
+		ShadowAlpha = 0.28,
+	},
+}
+
+local THEME_ORDER = { "ObsidianGlass", "MidnightViolet", "EmeraldCore", "SlateLight" }
+
+-- ============================================================================
+-- 2. МЕНЕДЖЕР СОЕДИНЕНИЙ И ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+-- ============================================================================
+
+local Janitor = {}
+Janitor.__index = Janitor
+
+function Janitor.new()
+	return setmetatable({ _tasks = {} }, Janitor)
+end
+
+function Janitor:Add(task)
+	table.insert(self._tasks, task)
+	return task
+end
+
+function Janitor:Cleanup()
+	for i = #self._tasks, 1, -1 do
+		local task = self._tasks[i]
+		self._tasks[i] = nil
+		local t = typeof(task)
+		if t == "RBXScriptConnection" then
+			pcall(function()
+				task:Disconnect()
+			end)
+		elseif t == "Instance" then
+			pcall(function()
+				task:Destroy()
+			end)
+		elseif t == "function" then
+			pcall(task)
+		end
+	end
+end
+
+-- Определение безопасного контейнера для ScreenGui
+local function resolveGuiParent(): Instance
+	local ok, coreGui = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if ok and coreGui then
+		local writable = pcall(function()
+			local probe = Instance.new("Folder")
+			probe.Name = "_harmony_probe"
+			probe.Parent = coreGui
+			probe:Destroy()
+		end)
+		if writable then
+			return coreGui
+		end
+	end
+	return LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- Фабрика экземпляров с поддержкой вложенных дочерних элементов
+local function create(className: string, props: { [string]: any }?, children: { Instance }?): Instance
+	local inst = Instance.new(className)
+	if props then
+		for k, v in pairs(props) do
+			if k ~= "Parent" then
+				inst[k] = v
+			end
+		end
+		if props.Parent then
+			inst.Parent = props.Parent
+		end
+	end
+	if children then
+		for _, child in ipairs(children) do
+			child.Parent = inst
+		end
+	end
+	return inst
+end
+
+-- Плавная анимация свойств через TweenService
+local function tween(inst: Instance, duration: number?, props: { [string]: any }, style: Enum.EasingStyle?, dir: Enum.EasingDirection?)
+	local info = TweenInfo.new(
+		duration or CONFIG.AnimationSpeed,
+		style or Enum.EasingStyle.Quad,
+		dir or Enum.EasingDirection.Out
+	)
+	local tw = TweenService:Create(inst, info, props)
+	tw:Play()
+	return tw
+end
+
+local function addCorner(parent: Instance, radius: number?): UICorner
+	return create("UICorner", {
+		CornerRadius = UDim.new(0, radius or CONFIG.BaseCornerRadius),
+		Parent = parent,
+	}) :: UICorner
+end
+
+local function addStroke(parent: Instance, color: Color3, thickness: number?, transparency: number?): UIStroke
+	return create("UIStroke", {
+		Color = color,
+		Thickness = thickness or 1,
+		Transparency = transparency or 0.35,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = parent,
+	}) :: UIStroke
+end
+
+local function addPadding(parent: Instance, top: number, right: number?, bottom: number?, left: number?): UIPadding
+	return create("UIPadding", {
+		PaddingTop = UDim.new(0, top),
+		PaddingRight = UDim.new(0, right or top),
+		PaddingBottom = UDim.new(0, bottom or top),
+		PaddingLeft = UDim.new(0, left or right or top),
+		Parent = parent,
+	}) :: UIPadding
+end
+
+local function clampToViewport(pos: Vector2, size: Vector2, viewport: Vector2, margin: number?): Vector2
+	local m = margin or 6
+	local maxX = math.max(m, viewport.X - size.X - m)
+	local maxY = math.max(m, viewport.Y - size.Y - m)
+	return Vector2.new(
+		math.clamp(pos.X, m, maxX),
+		math.clamp(pos.Y, m, maxY)
+	)
+end
+
+local function getCamera(): Camera
+	return workspace.CurrentCamera or workspace:WaitForChild("CurrentCamera")
+end
+
+local function getViewportSize(): Vector2
+	local cam = getCamera()
+	if cam then
+		return cam.ViewportSize
+	end
+	return Vector2.new(800, 450)
+end
+
+local function getDeviceLabel(): string
+	local vp = getViewportSize()
+	local isTouch = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+	if isTouch then
+		if math.min(vp.X, vp.Y) >= 600 then
+			return "Планшет"
+		end
+		return "Телефон"
+	elseif UserInputService.TouchEnabled then
+		return "Сенсорный ПК"
+	end
+	return "ПК / Десктоп"
+end
+
+local function getPingMs(): number
+	local ok, val = pcall(function()
+		local item = StatsService.Network.ServerStatsItem["Data Ping"]
+		return item:GetValue()
+	end)
+	if ok and typeof(val) == "number" then
+		return math.floor(val + 0.5)
+	end
+	return 0
+end
+
+local function playTapSound()
+	if not CONFIG.SoundEnabled then
+		return
+	end
+	pcall(function()
+		local snd = Instance.new("Sound")
+		snd.SoundId = "rbxassetid://6895079853"
+		snd.Volume = 0.25
+		snd.Parent = SoundService
+		snd:Play()
+		task.delay(1, function()
+			if snd then
+				snd:Destroy()
+			end
+		end)
+	end)
+end
+
+-- ============================================================================
+-- 3. ЯДРО БИБЛИОТЕКИ (THEME ENGINE, DRAG, TOASTS, ОКНО)
+-- ============================================================================
+
+local HarmonyUI = {}
+HarmonyUI.__index = HarmonyUI
+
+function HarmonyUI.new(options: { [string]: any }?)
+	options = options or {}
+
+	-- Удаляем старый экземпляр GUI при повторном запуске
+	local guiParent = resolveGuiParent()
+	local existing = guiParent:FindFirstChild(CONFIG.GuiName)
+	if existing then
+		existing:Destroy()
+	end
+
+	local self = setmetatable({}, HarmonyUI)
+	self.Janitor = Janitor.new()
+	self.ThemeName = options.Theme or CONFIG.DefaultTheme
+	if not THEMES[self.ThemeName] then
+		self.ThemeName = "ObsidianGlass"
+	end
+	self.Theme = THEMES[self.ThemeName]
+	self.GlassEnabled = (options.GlassEnabled ~= false)
+	self.RgbAccent = false
+	self.RgbHue = 0
+	self.UserScale = math.clamp(options.Scale or CONFIG.DefaultScale, CONFIG.MinScale, CONFIG.MaxScale)
+	self.CornerRadius = CONFIG.BaseCornerRadius
+	self.IsOpen = (options.StartOpen ~= false)
+	self.Destroyed = false
+	self.WidgetCount = 0
+	self.Tabs = {}
+	self.ActiveTab = nil
+	self.ThemedItems = {} -- { inst, prop, key, alphaKey? }
+	self.ThemeCallbacks = {}
+	self.CornerItems = {} -- { corner, mult }
+	self.Toasts = {}
+	self.BlurInstance = nil
+	self.BlurEnabled = false
+	self.SavedWindowPos = nil
+
+	-- Корневой ScreenGui
+	self.ScreenGui = create("ScreenGui", {
+		Name = CONFIG.GuiName,
+		ResetOnSpawn = false,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		DisplayOrder = 100,
+		Parent = guiParent,
+	}) :: ScreenGui
+	self.Janitor:Add(self.ScreenGui)
+
+	-- Слой затемнения для модального окна
+	self.ModalOverlay = create("TextButton", {
+		Name = "ModalOverlay",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.new(0, 0, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		Visible = false,
+		ZIndex = 90,
+		Parent = self.ScreenGui,
+	}) :: TextButton
+
+	-- Контейнер уведомлений (Toasts)
+	self.ToastContainer = create("Frame", {
+		Name = "ToastContainer",
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, -14, 1, -16),
+		Size = UDim2.new(0, 290, 0.6, 0),
+		BackgroundTransparency = 1,
+		ZIndex = 80,
+		Parent = self.ScreenGui,
+	}) :: Frame
+
+	create("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		Padding = UDim.new(0, 8),
+		Parent = self.ToastContainer,
+	})
+
+	-- Построение плавающей кнопки и главного окна
+	self:_buildFloatingButton()
+	self:_buildMainWindow(options.Title or CONFIG.Title, options.Subtitle or CONFIG.Subtitle)
+	self:_bindViewportWatcher()
+	self:_bindRgbLoop()
+	self:_applyResponsiveLayout(true)
+
+	if not self.IsOpen then
+		self.MainFrame.Visible = false
+	end
+
+	return self
+end
+
+-- Регистрация элемента в реестре тем для живого переключения цветов
+function HarmonyUI:RegisterTheme(inst: Instance, prop: string, themeKey: string, alphaKey: string?)
+	table.insert(self.ThemedItems, {
+		Inst = inst,
+		Prop = prop,
+		Key = themeKey,
+		AlphaKey = alphaKey,
+	})
+	self:_applyThemeToItem(self.ThemedItems[#self.ThemedItems], false)
+end
+
+function HarmonyUI:RegisterCorner(corner: UICorner, mult: number?)
+	table.insert(self.CornerItems, {
+		Corner = corner,
+		Mult = mult or 1,
+	})
+	corner.CornerRadius = UDim.new(0, math.floor(self.CornerRadius * (mult or 1)))
+end
+
+function HarmonyUI:_applyThemeToItem(item, useTween: boolean)
+	local inst = item.Inst
+	if not inst or not inst.Parent then
+		return
+	end
+	local theme = self.Theme
+	local props = {}
+	if item.Key and theme[item.Key] then
+		props[item.Prop] = theme[item.Key]
+	end
+	if item.AlphaKey then
+		local baseAlpha = theme[item.AlphaKey] or 0
+		if not self.GlassEnabled and (item.AlphaKey == "GlassBgAlpha" or item.AlphaKey == "GlassSurfaceAlpha") then
+			baseAlpha = 0
+		end
+		if inst:IsA("UIStroke") then
+			props.Transparency = baseAlpha
+		else
+			props.BackgroundTransparency = baseAlpha
+		end
+	end
+	if next(props) ~= nil then
+		if useTween then
+			tween(inst, 0.25, props)
+		else
+			for k, v in pairs(props) do
+				inst[k] = v
+			end
+		end
+	end
+end
+
+function HarmonyUI:SetTheme(themeName: string)
+	local theme = THEMES[themeName]
+	if not theme then
+		return
+	end
+	self.ThemeName = themeName
+	self.Theme = theme
+	for _, item in ipairs(self.ThemedItems) do
+		self:_applyThemeToItem(item, true)
+	end
+	-- Уведомляем составные виджеты (Toggle, Dropdown и др.)
+	for _, cb in ipairs(self.ThemeCallbacks) do
+		pcall(cb, theme)
+	end
+	-- Обновление активной вкладки
+	if self.ActiveTab then
+		self:_updateTabVisuals(self.ActiveTab)
+	end
+end
+
+function HarmonyUI:SetGlass(enabled: boolean)
+	self.GlassEnabled = enabled
+	for _, item in ipairs(self.ThemedItems) do
+		if item.AlphaKey then
+			self:_applyThemeToItem(item, true)
+		end
+	end
+end
+
+function HarmonyUI:SetCornerRadius(radius: number)
+	self.CornerRadius = math.clamp(radius, 4, 22)
+	for _, item in ipairs(self.CornerItems) do
+		if item.Corner and item.Corner.Parent then
+			item.Corner.CornerRadius = UDim.new(0, math.floor(self.CornerRadius * item.Mult))
+		end
+	end
+end
+
+function HarmonyUI:SetBlur(enabled: boolean)
+	self.BlurEnabled = enabled
+	if enabled and self.IsOpen then
+		self:_ensureBlur(true)
+	else
+		self:_ensureBlur(false)
+	end
+end
+
+function HarmonyUI:_ensureBlur(active: boolean)
+	if active then
+		if not self.BlurInstance or not self.BlurInstance.Parent then
+			local existing = Lighting:FindFirstChild(CONFIG.BlurEffectName)
+			if existing and existing:IsA("BlurEffect") then
+				self.BlurInstance = existing
+			else
+				self.BlurInstance = create("BlurEffect", {
+					Name = CONFIG.BlurEffectName,
+					Size = 0,
+					Parent = Lighting,
+				}) :: BlurEffect
+			end
+		end
+		tween(self.BlurInstance, 0.25, { Size = 12 })
+	elseif self.BlurInstance and self.BlurInstance.Parent then
+		local blur = self.BlurInstance
+		tween(blur, 0.2, { Size = 0 })
+		task.delay(0.22, function()
+			if (not self.BlurEnabled or not self.IsOpen) and blur and blur.Parent then
+				blur:Destroy()
+				if self.BlurInstance == blur then
+					self.BlurInstance = nil
+				end
+			end
+		end)
+	end
+end
+
+function HarmonyUI:SetScale(scale: number)
+	self.UserScale = math.clamp(scale, CONFIG.MinScale, CONFIG.MaxScale)
+	self:_applyResponsiveLayout(false)
+end
+
+-- Надёжное перетаскивание с поддержкой мультитача (Touch + Mouse)
+function HarmonyUI:_makeDraggable(handle: GuiObject, target: GuiObject, onTap: (() -> ())?, onDragEnd: ((Vector2) -> ())?)
+	local dragging = false
+	local moved = false
+	local activeInput: InputObject? = nil
+	local startPointer = Vector2.zero
+	local startPos = Vector2.zero
+
+	self.Janitor:Add(handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if activeInput ~= nil then
+				return
+			end
+			dragging = true
+			moved = false
+			activeInput = input
+			startPointer = Vector2.new(input.Position.X, input.Position.Y)
+			startPos = target.AbsolutePosition
+		end
+	end))
+
+	self.Janitor:Add(UserInputService.InputChanged:Connect(function(input)
+		if not dragging or input ~= activeInput then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		local curr = Vector2.new(input.Position.X, input.Position.Y)
+		local delta = curr - startPointer
+		if not moved and delta.Magnitude >= CONFIG.DragTapThreshold then
+			moved = true
+		end
+		if moved then
+			local vp = getViewportSize()
+			local clamped = clampToViewport(startPos + delta, target.AbsoluteSize, vp, 6)
+			target.Position = UDim2.fromOffset(clamped.X, clamped.Y)
+		end
+	end))
+
+	self.Janitor:Add(UserInputService.InputEnded:Connect(function(input)
+		if not dragging or input ~= activeInput then
+			return
+		end
+		dragging = false
+		activeInput = nil
+		if moved then
+			if onDragEnd then
+				onDragEnd(Vector2.new(target.Position.X.Offset, target.Position.Y.Offset))
+			end
+		elseif onTap then
+			onTap()
+		end
+	end))
+end
+
+-- Плавающая мобильная кнопка открытия/скрытия окна
+function HarmonyUI:_buildFloatingButton()
+	local btn = create("TextButton", {
+		Name = "FloatingToggle",
+		Size = UDim2.fromOffset(52, 52),
+		Position = UDim2.fromOffset(18, 96),
+		Text = "",
+		AutoButtonColor = false,
+		ZIndex = 70,
+		Parent = self.ScreenGui,
+	}) :: TextButton
+
+	local corner = addCorner(btn, 26)
+	local stroke = addStroke(btn, self.Theme.Accent, 2, 0.15)
+	self:RegisterTheme(btn, "BackgroundColor3", "Surface", "GlassSurfaceAlpha")
+	self:RegisterTheme(stroke, "Color", "Accent")
+
+	-- Минималистичная иконка-символ внутри кнопки
+	local innerDot = create("Frame", {
+		Name = "InnerGlow",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(38, 38),
+		BackgroundTransparency = 0.78,
+		BorderSizePixel = 0,
+		ZIndex = 71,
+		Parent = btn,
+	}) :: Frame
+	addCorner(innerDot, 19)
+	self:RegisterTheme(innerDot, "BackgroundColor3", "Accent")
+
+	local iconLabel = create("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "H",
+		Font = Enum.Font.GothamBold,
+		TextSize = 22,
+		ZIndex = 72,
+		Parent = btn,
+	}) :: TextLabel
+	self:RegisterTheme(iconLabel, "TextColor3", "TextPrimary")
+
+	self.FloatingButton = btn
+	self.FloatingScale = create("UIScale", { Scale = 1, Parent = btn }) :: UIScale
+
+	self:_makeDraggable(btn, btn, function()
+		playTapSound()
+		tween(self.FloatingScale, 0.08, { Scale = 0.88 })
+		task.delay(0.08, function()
+			tween(self.FloatingScale, 0.16, { Scale = 1 }, Enum.EasingStyle.Back)
+		end)
+		self:Toggle()
+	end)
+
+	-- Чтобы круг не терял форму, держим радиус фиксированным
+	corner.CornerRadius = UDim.new(0, 26)
+end
+
+-- Основное окно интерфейса
+function HarmonyUI:_buildMainWindow(titleText: string, subtitleText: string)
+	local main = create("Frame", {
+		Name = "MainWindow",
+		Size = UDim2.fromOffset(520, 360),
+		Position = UDim2.fromOffset(100, 50),
+		BorderSizePixel = 0,
+		Active = true,
+		ZIndex = 10,
+		Parent = self.ScreenGui,
+	}) :: Frame
+
+	local mainCorner = addCorner(main, self.CornerRadius)
+	local mainStroke = addStroke(main, self.Theme.Border, 1.2, 0.35)
+	self:RegisterTheme(main, "BackgroundColor3", "Background", "GlassBgAlpha")
+	self:RegisterTheme(mainStroke, "Color", "Border")
+	self:RegisterCorner(mainCorner, 1.1)
+
+	self.MainFrame = main
+	self.MainScale = create("UIScale", { Scale = 1, Parent = main }) :: UIScale
+
+	-- Шапка окна (зона перетаскивания)
+	local header = create("Frame", {
+		Name = "Header",
+		Size = UDim2.new(1, 0, 0, 54),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Active = true,
+		ZIndex = 12,
+		Parent = main,
+	}) :: Frame
+	self.Header = header
+
+	-- Тонкий разделитель под шапкой
+	local headerLine = create("Frame", {
+		Name = "Divider",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 12, 1, 0),
+		Size = UDim2.new(1, -24, 0, 1),
+		BackgroundTransparency = 0.5,
+		BorderSizePixel = 0,
+		ZIndex = 12,
+		Parent = header,
+	}) :: Frame
+	self:RegisterTheme(headerLine, "BackgroundColor3", "Border")
+
+	-- Акцентный бейдж слева
+	local logoBadge = create("Frame", {
+		Name = "LogoBadge",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 14, 0.5, 0),
+		Size = UDim2.fromOffset(32, 32),
+		BorderSizePixel = 0,
+		ZIndex = 13,
+		Parent = header,
+	}) :: Frame
+	local logoCorner = addCorner(logoBadge, 9)
+	self:RegisterTheme(logoBadge, "BackgroundColor3", "Accent")
+	self:RegisterCorner(logoCorner, 0.75)
+
+	local logoText = create("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = "H",
+		Font = Enum.Font.GothamBlack,
+		TextSize = 17,
+		TextColor3 = Color3.new(1, 1, 1),
+		ZIndex = 14,
+		Parent = logoBadge,
+	}) :: TextLabel
+	self.LogoText = logoText
+
+	-- Заголовок и подзаголовок
+	local titleLabel = create("TextLabel", {
+		Name = "Title",
+		Position = UDim2.new(0, 56, 0, 9),
+		Size = UDim2.new(1, -156, 0, 20),
+		BackgroundTransparency = 1,
+		Text = titleText,
+		Font = Enum.Font.GothamBold,
+		TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 13,
+		Parent = header,
+	}) :: TextLabel
+	self:RegisterTheme(titleLabel, "TextColor3", "TextPrimary")
+	self.TitleLabel = titleLabel
+
+	local subtitleLabel = create("TextLabel", {
+		Name = "Subtitle",
+		Position = UDim2.new(0, 56, 0, 28),
+		Size = UDim2.new(1, -156, 0, 16),
+		BackgroundTransparency = 1,
+		Text = subtitleText,
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 13,
+		Parent = header,
+	}) :: TextLabel
+	self:RegisterTheme(subtitleLabel, "TextColor3", "TextSecondary")
+	self.SubtitleLabel = subtitleLabel
+
+	-- Кнопки управления в шапке (свернуть / закрыть)
+	local controls = create("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -12, 0.5, 0),
+		Size = UDim2.fromOffset(78, 34),
+		BackgroundTransparency = 1,
+		ZIndex = 14,
+		Parent = header,
+	}) :: Frame
+
+	local minBtn = create("TextButton", {
+		Name = "MinimizeBtn",
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.fromOffset(34, 34),
+		Text = "—",
+		Font = Enum.Font.GothamBold,
+		TextSize = 16,
+		AutoButtonColor = false,
+		ZIndex = 15,
+		Parent = controls,
+	}) :: TextButton
+	local minCorner = addCorner(minBtn, 9)
+	self:RegisterTheme(minBtn, "BackgroundColor3", "SurfaceElevated")
+	self:RegisterTheme(minBtn, "TextColor3", "TextPrimary")
+	self:RegisterCorner(minCorner, 0.75)
+
+	local closeBtn = create("TextButton", {
+		Name = "CloseBtn",
+		Position = UDim2.fromOffset(42, 0),
+		Size = UDim2.fromOffset(34, 34),
+		Text = "×",
+		Font = Enum.Font.GothamBold,
+		TextSize = 20,
+		AutoButtonColor = false,
+		ZIndex = 15,
+		Parent = controls,
+	}) :: TextButton
+	local closeCorner = addCorner(closeBtn, 9)
+	self:RegisterTheme(closeBtn, "BackgroundColor3", "SurfaceElevated")
+	self:RegisterTheme(closeBtn, "TextColor3", "Danger")
+	self:RegisterCorner(closeCorner, 0.75)
+
+	self.Janitor:Add(minBtn.Activated:Connect(function()
+		playTapSound()
+		self:SetOpen(false)
+	end))
+
+	self.Janitor:Add(closeBtn.Activated:Connect(function()
+		playTapSound()
+		self:ShowConfirm(
+			"Закрыть интерфейс?",
+			"Вы хотите полностью выгрузить Harmony UI из игры или просто свернуть его?",
+			"Выгрузить",
+			function()
+				self:Destroy()
+			end
+		)
+	end))
+
+	-- Перетаскивание окна за шапку
+	self:_makeDraggable(header, main, nil, function(newPos)
+		self.SavedWindowPos = newPos
+	end)
+
+	-- Панель навигации по вкладкам (горизонтальный скролл для телефонов!)
+	local tabBar = create("ScrollingFrame", {
+		Name = "TabBar",
+		Position = UDim2.new(0, 12, 0, 62),
+		Size = UDim2.new(1, -24, 0, 40),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 0,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.X,
+		ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+		ZIndex = 12,
+		Parent = main,
+	}) :: ScrollingFrame
+
+	create("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		VerticalAlignment = Enum.VerticalAlignment.Center,
+		Padding = UDim.new(0, 7),
+		Parent = tabBar,
+	})
+	self.TabBar = tabBar
+
+	-- Рабочая область страниц вкладок
+	local pagesHost = create("Frame", {
+		Name = "PagesHost",
+		Position = UDim2.new(0, 12, 0, 110),
+		Size = UDim2.new(1, -24, 1, -122),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		ZIndex = 11,
+		Parent = main,
+	}) :: Frame
+	self.PagesHost = pagesHost
+end
+
+-- Адаптация размеров и позиции под любой экран (портрет/альбом)
+function HarmonyUI:_applyResponsiveLayout(centerOnFirst: boolean)
+	local vp = getViewportSize()
+	local isPortrait = vp.Y > vp.X
+
+	local targetW: number
+	local targetH: number
+	if isPortrait then
+		targetW = math.clamp(vp.X - 24, 300, 480)
+		targetH = math.clamp(vp.Y * 0.62, 340, 560)
+	else
+		targetW = math.clamp(vp.X * 0.72, 420, 620)
+		targetH = math.clamp(vp.Y * 0.78, 290, 460)
+	end
+
+	-- Ограничиваем итоговый пользовательский масштаб, чтобы окно помещалось
+	local maxFitScale = math.min((vp.X - 16) / targetW, (vp.Y - 16) / targetH)
+	local effectiveScale = math.clamp(self.UserScale, CONFIG.MinScale, math.min(CONFIG.MaxScale, math.max(0.7, maxFitScale)))
+
+	self.MainFrame.Size = UDim2.fromOffset(targetW, targetH)
+	self.EffectiveScale = effectiveScale
+	self.MainScale.Scale = effectiveScale
+
+	-- Подстройка контейнера тостов под узкие экраны
+	local toastW = math.min(290, vp.X - 28)
+	self.ToastContainer.Size = UDim2.new(0, toastW, 0.55, 0)
+
+	local scaledSize = Vector2.new(targetW * effectiveScale, targetH * effectiveScale)
+	if centerOnFirst or not self.SavedWindowPos then
+		local cx = (vp.X - scaledSize.X) * 0.5
+		local cy = (vp.Y - scaledSize.Y) * 0.5
+		local clamped = clampToViewport(Vector2.new(cx, cy), scaledSize, vp, 8)
+		self.MainFrame.Position = UDim2.fromOffset(clamped.X, clamped.Y)
+		self.SavedWindowPos = clamped
+	else
+		local clamped = clampToViewport(self.SavedWindowPos, scaledSize, vp, 8)
+		self.MainFrame.Position = UDim2.fromOffset(clamped.X, clamped.Y)
+	end
+
+	local floatClamped = clampToViewport(self.FloatingButton.AbsolutePosition, self.FloatingButton.AbsoluteSize, vp, 8)
+	self.FloatingButton.Position = UDim2.fromOffset(floatClamped.X, floatClamped.Y)
+end
+
+function HarmonyUI:_bindViewportWatcher()
+	local cam = getCamera()
+	if cam then
+		self.Janitor:Add(cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+			if not self.Destroyed then
+				self:_applyResponsiveLayout(false)
+			end
+		end))
+	end
+end
+
+function HarmonyUI:_bindRgbLoop()
+	local acc = 0
+	self.Janitor:Add(RunService.Heartbeat:Connect(function(dt)
+		if not self.RgbAccent or self.Destroyed then
+			return
+		end
+		acc += dt
+		if acc < 0.05 then
+			return
+		end
+		acc = 0
+		self.RgbHue = (self.RgbHue + 0.012) % 1
+		local rainbow = Color3.fromHSV(self.RgbHue, 0.68, 1)
+		self.Theme.Accent = rainbow -- Сбрасывается на Swatch при выключении RGB
+		for _, item in ipairs(self.ThemedItems) do
+			if item.Key == "Accent" and item.Inst and item.Inst.Parent then
+				item.Inst[item.Prop] = rainbow
+			end
+		end
+		if self.ActiveTab and self.ActiveTab.Button then
+			self.ActiveTab.Button.BackgroundColor3 = rainbow
+		end
+		for _, cb in ipairs(self.ThemeCallbacks) do
+			pcall(cb, self.Theme, true)
+		end
+	end))
+end
+
+function HarmonyUI:SetRgbAccent(enabled: boolean)
+	self.RgbAccent = enabled
+	if not enabled then
+		-- Восстанавливаем исходный цвет акцента текущей темы
+		local freshTheme = THEMES[self.ThemeName]
+		if freshTheme then
+			-- Исходный Swatch совпадает с базовым Accent
+			freshTheme.Accent = freshTheme.Swatch
+			self:SetTheme(self.ThemeName)
+		end
+	end
+end
+
+function HarmonyUI:SetOpen(open: boolean)
+	if self.Destroyed then
+		return
+	end
+	self.IsOpen = open
+	if self.BlurEnabled then
+		self:_ensureBlur(open)
+	end
+
+	local targetScale = self.EffectiveScale or self.MainScale.Scale
+	if open then
+		self.MainFrame.Visible = true
+		self.MainScale.Scale = math.max(0.55, targetScale * 0.88)
+		self.MainFrame.BackgroundTransparency = 0.7
+		tween(self.MainScale, 0.24, { Scale = targetScale }, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		local targetAlpha = self.GlassEnabled and self.Theme.GlassBgAlpha or 0
+		tween(self.MainFrame, 0.2, { BackgroundTransparency = targetAlpha })
+	else
+		tween(self.MainScale, 0.16, { Scale = math.max(0.55, targetScale * 0.88) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tween(self.MainFrame, 0.16, { BackgroundTransparency = 1 })
+		task.delay(0.17, function()
+			if not self.IsOpen and self.MainFrame then
+				self.MainFrame.Visible = false
+				self.MainScale.Scale = targetScale
+			end
+		end)
+	end
+end
+
+function HarmonyUI:Toggle()
+	self:SetOpen(not self.IsOpen)
+end
+
+function HarmonyUI:ResetWindowPosition()
+	self.SavedWindowPos = nil
+	self:_applyResponsiveLayout(true)
+	self:Notify("Окно", "Позиция окна сброшена по центру экрана.", "Info", 2.5)
+end
+
+-- ============================================================================
+-- 4. УВЕДОМЛЕНИЯ (TOASTS) И МОДАЛЬНОЕ ОКНО ПОДТВЕРЖДЕНИЯ
+-- ============================================================================
+
+function HarmonyUI:Notify(title: string, message: string, kind: string?, duration: number?)
+	if self.Destroyed then
+		return
+	end
+	kind = kind or "Info"
+	duration = duration or 3.2
+
+	local accentKey = "Accent"
+	if kind == "Success" then
+		accentKey = "Success"
+	elseif kind == "Warning" then
+		accentKey = "Warning"
+	elseif kind == "Error" then
+		accentKey = "Danger"
+	end
+
+	-- Ограничиваем количество одновременно открытых тостов
+	if #self.Toasts >= CONFIG.MaxToasts then
+		local oldest = table.remove(self.Toasts, 1)
+		if oldest and oldest.Parent then
+			oldest:Destroy()
+		end
+	end
+
+	local toast = create("TextButton", {
+		Name = "Toast",
+		Size = UDim2.new(1, 0, 0, 62),
+		Text = "",
+		AutoButtonColor = false,
+		ClipsDescendants = true,
+		BackgroundTransparency = 1,
+		ZIndex = 82,
+		Parent = self.ToastContainer,
+	}) :: TextButton
+	local toastCorner = addCorner(toast, 10)
+	local toastStroke = addStroke(toast, self.Theme[accentKey], 1.2, 0.4)
+	self:RegisterTheme(toast, "BackgroundColor3", "Surface")
+	self:RegisterCorner(toastCorner, 0.85)
+
+	local bar = create("Frame", {
+		Size = UDim2.new(0, 4, 1, -12),
+		Position = UDim2.fromOffset(6, 6),
+		BackgroundColor3 = self.Theme[accentKey],
+		BorderSizePixel = 0,
+		ZIndex = 83,
+		Parent = toast,
+	}) :: Frame
+	addCorner(bar, 2)
+
+	local tTitle = create("TextLabel", {
+		Position = UDim2.fromOffset(18, 8),
+		Size = UDim2.new(1, -26, 0, 18),
+		BackgroundTransparency = 1,
+		Text = title,
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		TextColor3 = self.Theme.TextPrimary,
+		ZIndex = 83,
+		Parent = toast,
+	}) :: TextLabel
+
+	local tMsg = create("TextLabel", {
+		Position = UDim2.fromOffset(18, 26),
+		Size = UDim2.new(1, -26, 0, 28),
+		BackgroundTransparency = 1,
+		Text = message,
+		Font = Enum.Font.Gotham,
+		TextSize = 11,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextColor3 = self.Theme.TextSecondary,
+		ZIndex = 83,
+		Parent = toast,
+	}) :: TextLabel
+
+	local progress = create("Frame", {
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 3),
+		BackgroundColor3 = self.Theme[accentKey],
+		BorderSizePixel = 0,
+		ZIndex = 84,
+		Parent = toast,
+	}) :: Frame
+
+	table.insert(self.Toasts, toast)
+	toast.BackgroundTransparency = 0.08
+	toastStroke.Transparency = 0.35
+	tTitle.TextTransparency = 0
+	tMsg.TextTransparency = 0
+	tween(progress, duration, { Size = UDim2.new(0, 0, 0, 3) }, Enum.EasingStyle.Linear)
+
+	local dismissed = false
+	local function dismiss()
+		if dismissed then
+			return
+		end
+		dismissed = true
+		for i, item in ipairs(self.Toasts) do
+			if item == toast then
+				table.remove(self.Toasts, i)
+				break
+			end
+		end
+		tween(toast, 0.2, { BackgroundTransparency = 1 })
+		tween(tTitle, 0.2, { TextTransparency = 1 })
+		tween(tMsg, 0.2, { TextTransparency = 1 })
+		tween(bar, 0.2, { BackgroundTransparency = 1 })
+		tween(progress, 0.2, { BackgroundTransparency = 1 })
+		tween(toastStroke, 0.2, { Transparency = 1 })
+		task.delay(0.22, function()
+			if toast and toast.Parent then
+				toast:Destroy()
+			end
+		end)
+	end
+
+	toast.Activated:Connect(dismiss)
+	task.delay(duration, dismiss)
+end
+
+function HarmonyUI:ShowConfirm(title: string, body: string, confirmText: string, onConfirm: () -> ())
+	self.ModalOverlay.Visible = true
+	tween(self.ModalOverlay, 0.18, { BackgroundTransparency = 0.45 })
+
+	local card = create("Frame", {
+		Name = "ConfirmCard",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(math.min(320, getViewportSize().X - 36), 172),
+		BackgroundColor3 = self.Theme.Surface,
+		BorderSizePixel = 0,
+		ZIndex = 95,
+		Parent = self.ModalOverlay,
+	}) :: Frame
+	addCorner(card, self.CornerRadius)
+	addStroke(card, self.Theme.Border, 1.4, 0.25)
+
+	create("TextLabel", {
+		Position = UDim2.fromOffset(18, 16),
+		Size = UDim2.new(1, -36, 0, 24),
+		BackgroundTransparency = 1,
+		Text = title,
+		Font = Enum.Font.GothamBold,
+		TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextColor3 = self.Theme.TextPrimary,
+		ZIndex = 96,
+		Parent = card,
+	})
+
+	create("TextLabel", {
+		Position = UDim2.fromOffset(18, 46),
+		Size = UDim2.new(1, -36, 0, 56),
+		BackgroundTransparency = 1,
+		Text = body,
+		Font = Enum.Font.Gotham,
+		TextSize = 13,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		TextColor3 = self.Theme.TextSecondary,
+		ZIndex = 96,
+		Parent = card,
+	})
+
+	local cancelBtn = create("TextButton", {
+		Position = UDim2.new(0, 18, 1, -54),
+		Size = UDim2.new(0.5, -24, 0, 38),
+		BackgroundColor3 = self.Theme.SurfaceElevated,
+		Text = "Отмена",
+		Font = Enum.Font.GothamSemibold,
+		TextSize = 13,
+		TextColor3 = self.Theme.TextPrimary,
+		AutoButtonColor = false,
+		ZIndex = 96,
+		Parent = card,
+	}) :: TextButton
+	addCorner(cancelBtn, 9)
+
+	local okBtn = create("TextButton", {
+		Position = UDim2.new(0.5, 6, 1, -54),
+		Size = UDim2.new(0.5, -24, 0, 38),
+		BackgroundColor3 = self.Theme.Danger,
+		Text = confirmText,
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		TextColor3 = Color3.new(1, 1, 1),
+		AutoButtonColor = false,
+		ZIndex = 96,
+		Parent = card,
+	}) :: TextButton
+	addCorner(okBtn, 9)
+
+	local scale = create("UIScale", { Scale = 0.85, Parent = card }) :: UIScale
+	tween(scale, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+
+	local function closeModal()
+		tween(scale, 0.14, { Scale = 0.85 })
+		tween(self.ModalOverlay, 0.16, { BackgroundTransparency = 1 })
+		task.delay(0.18, function()
+			if card and card.Parent then
+				card:Destroy()
+			end
+			if self.ModalOverlay then
+				self.ModalOverlay.Visible = false
+			end
+		end)
+	end
+
+	cancelBtn.Activated:Connect(function()
+		playTapSound()
+		closeModal()
+	end)
+	okBtn.Activated:Connect(function()
+		playTapSound()
+		closeModal()
+		task.defer(onConfirm)
+	end)
+end
+
+-- ============================================================================
+-- 5. СИСТЕМА ВКЛАДОК И МОБИЛЬНЫЕ UI-КОМПОНЕНТЫ
+-- ============================================================================
+
+function HarmonyUI:_updateTabVisuals(selectedTab)
+	for _, tab in ipairs(self.Tabs) do
+		local active = (tab == selectedTab)
+		tab.Page.Visible = active
+		if active then
+			tween(tab.Button, 0.18, { BackgroundColor3 = self.Theme.Accent })
+			tween(tab.Label, 0.18, { TextColor3 = Color3.new(1, 1, 1) })
+		else
+			tween(tab.Button, 0.18, { BackgroundColor3 = self.Theme.SurfaceElevated })
+			tween(tab.Label, 0.18, { TextColor3 = self.Theme.TextSecondary })
+		end
+	end
+end
+
+function HarmonyUI:CreateTab(name: string, icon: string?)
+	local tabOrder = #self.Tabs + 1
+	local fullText = icon and (icon .. " " .. name) or name
+
+	local btn = create("TextButton", {
+		Name = "Tab_" .. name,
+		Size = UDim2.fromOffset(0, 36),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = self.Theme.SurfaceElevated,
+		Text = "",
+		AutoButtonColor = false,
+		LayoutOrder = tabOrder,
+		ZIndex = 13,
+		Parent = self.TabBar,
+	}) :: TextButton
+	local btnCorner = addCorner(btn, 10)
+	addPadding(btn, 0, 14, 0, 14)
+	self:RegisterCorner(btnCorner, 0.85)
+
+	local label = create("TextLabel", {
+		Size = UDim2.new(0, 0, 1, 0),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		Text = fullText,
+		Font = Enum.Font.GothamSemibold,
+		TextSize = 13,
+		TextColor3 = self.Theme.TextSecondary,
+		ZIndex = 14,
+		Parent = btn,
+	}) :: TextLabel
+
+	local page = create("ScrollingFrame", {
+		Name = "Page_" .. name,
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 4,
+		ScrollBarImageTransparency = 0.35,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		Visible = false,
+		ZIndex = 12,
+		Parent = self.PagesHost,
+	}) :: ScrollingFrame
+	self:RegisterTheme(page, "ScrollBarImageColor3", "Accent")
+
+	create("UIListLayout", {
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Padding = UDim.new(0, 8),
+		Parent = page,
+	})
+	addPadding(page, 2, 6, 12, 2)
+
+	local tab = {
+		Name = name,
+		Button = btn,
+		Label = label,
+		Page = page,
+		UI = self,
+		OrderCounter = 0,
+	}
+
+	function tab:_nextOrder(): number
+		self.OrderCounter += 1
+		return self.OrderCounter
+	end
+
+	-- Заголовок секции
+	function tab:AddSection(text: string)
+		local sec = create("TextLabel", {
+			Size = UDim2.new(1, 0, 0, 22),
+			BackgroundTransparency = 1,
+			Text = string.upper(text),
+			Font = Enum.Font.GothamBold,
+			TextSize = 11,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			LayoutOrder = self:_nextOrder(),
+			ZIndex = 13,
+			Parent = self.Page,
+		}) :: TextLabel
+		self.UI:RegisterTheme(sec, "TextColor3", "TextMuted")
+		return sec
+	end
+
+	-- Карточка со строкой статистики (телеметрия)
+	function tab:AddInfoCard(labelText: string, initialValue: string)
+		self.UI.WidgetCount += 1
+		local card = create("Frame", {
+			Size = UDim2.new(1, 0, 0, 44),
+			BorderSizePixel = 0,
+			LayoutOrder = self:_nextOrder(),
+			ZIndex = 13,
+			Parent = self.Page,
+		}) :: Frame
+		local corner = addCorner(card, 10)
+		local stroke = addStroke(card, self.UI.Theme.Border, 1, 0.55)
+		self.UI:RegisterTheme(card, "BackgroundColor3", "Surface", "GlassSurfaceAlpha")
+		self.UI:RegisterTheme(stroke, "Color", "Border")
+		self.UI:RegisterCorner(corner, 0.85)
+
+		local lbl = create("TextLabel", {
+			Position = UDim2.fromOffset(14, 0),
+			Size = UDim2.new(0.56, -14, 1, 0),
+			BackgroundTransparency = 1,
+			Text = labelText,
+			Font = Enum.Font.GothamSemibold,
+			TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 14,
+			Parent = card,
+		}) :: TextLabel
+		self.UI:RegisterTheme(lbl, "TextColor3", "TextSecondary")
+
+		local val = create("TextLabel", {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -14, 0, 0),
+			Size = UDim2.new(0.44, -14, 1, 0),
+			BackgroundTransparency = 1,
+			Text = initialValue,
+			Font = Enum.Font.GothamBold,
+			TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 14,
+			Parent = card,
+		}) :: TextLabel
+		self.UI:RegisterTheme(val, "TextColor3", "TextPrimary")
+
+		return {
+			SetValue = function(_, newText: string)
+				val.Text = newText
+			end,
+			SetColor = function(_, color: Color3)
+				val.TextColor3 = color
+			end,
+		}
+	end
+
+	-- Крупная кнопка под палец с описанием
+	function tab:AddButton(text: string, desc: string?, callback: () -> ())
+		self.UI.WidgetCount += 1
+		local hasDesc = (desc ~= nil and desc ~= "")
+		local btnFrame = create("TextButton", {
+			Size = UDim2.new(1, 0, 0, hasDesc and 56 or 44),
+			Text = "",
+			AutoButtonColor = false,
+			LayoutOrder = self:_nextOrder(),
+			ZIndex = 13,
+			Parent = self.Page,
+		}) :: TextButton
+		local corner = addCorner(btnFrame, 10)
+		local stroke = addStroke(btnFrame, self.UI.Theme.Border, 1, 0.5)
+		self.UI:RegisterTheme(btnFrame, "BackgroundColor3", "Surface", "GlassSurfaceAlpha")
+		self.UI:RegisterTheme(stroke, "Color", "Border")
+		self.UI:RegisterCorner(corner, 0.85)
+
+		local titleLbl = create("TextLabel", {
+			Position = hasDesc and UDim2.fromOffset(14, 9) or UDim2.fromOffset(14, 0),
+			Size = hasDesc and UDim2.new(1, -56, 0, 20) or UDim2.new(1, -56, 1, 0),
+			BackgroundTransparency = 1,
+			Text = text,
+			Font = Enum.Font.GothamSemibold,
+			TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 14,
+			Parent = btnFrame,
+		}) :: TextLabel
+		self.UI:RegisterTheme(titleLbl, "TextColor3", "TextPrimary")
+
+		if hasDesc then
+			local descLbl = create("TextLabel", {
+				Position = UDim2.fromOffset(14, 29),
+				Size = UDim2.new(1, -56, 0, 18),
+				BackgroundTransparency = 1,
+				Text = desc,
+				Font = Enum.Font.Gotham,
+				TextSize = 11,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				ZIndex = 14,
+				Parent = btnFrame,
+			}) :: TextLabel
+			self.UI:RegisterTheme(descLbl, "TextColor3", "TextSecondary")
+		end
+
+		local arrow = create("TextLabel", {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -14, 0.5, 0),
+			Size = UDim2.fromOffset(24, 24),
+			BackgroundTransparency = 1,
+			Text = "›",
+			Font = Enum.Font.GothamBold,
+			TextSize = 22,
+			ZIndex = 14,
+			Parent = btnFrame,
+		}) :: TextLabel
+		self.UI:RegisterTheme(arrow, "TextColor3", "Accent")
+
+		local scale = create("UIScale", { Scale = 1, Parent = btnFrame }) :: UIScale
+		self.UI.Janitor:Add(btnFrame.Activated:Connect(function()
+			playTapSound()
+			tween(scale, 0.08, { Scale = 0.97 })
+			task.delay(0.08, function()
+				tween(scale, 0.14, { Scale = 1 })
+			end)
+			callback()
+		end))
+
+		return btnFrame
+	end
+
+	-- Переключатель (Toggle Switch) с плавным ползунком
+	function tab:AddToggle(text: string, desc: string?, defaultVal: boolean, callback: (boolean) -> ())
+		self.UI.WidgetCount += 1
+		local state = (defaultVal == true)
+		local hasDesc = (desc ~= nil and desc ~= "")
+
+		local card = create("TextButton", {
+			Size = UDim2.new(1, 0, 0, hasDesc and 58 or 46),
+			Text = "",
+			AutoButtonColor = false,
+			LayoutOrder = self:_nextOrder(),
+			ZIndex = 13,
+			Parent = self.Page,
+		}) :: TextButton
+		local corner = addCorner(card, 10)
+		local stroke = addStroke(card, self.UI.Theme.Border, 1, 0.5)
+		self.UI:RegisterTheme(card, "BackgroundColor3", "Surface", "GlassSurfaceAlpha")
+		self.UI:RegisterTheme(stroke, "Color", "Border")
+		self.UI:RegisterCorner(corner, 0.85)
+
+		local titleLbl = create("TextLabel", {
+			Position = hasDesc and UDim2.fromOffset(14, 10) or UDim2.fromOffset(14, 0),
+			Size = hasDesc and UDim2.new(1, -82, 0, 20) or UDim2.new(1, -82, 1, 0),
+			BackgroundTransparency = 1,
+			Text = text,
+			Font = Enum.Font.GothamSemibold,
+			TextSize = 14,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 14,
+			Parent = card,
+		}) :: TextLabel
+		self.UI:RegisterTheme(titleLbl, "TextColor3", "TextPrimary")
+
+		if hasDesc then
+			local descLbl = create("TextLabel", {
+				Position = UDim2.fromOffset(14, 30),
+				Size = UDim2.new(1, -82, 0, 18),
+				BackgroundTransparency = 1,
+				Text = desc,
+				Font = Enum.Font.Gotham,
+				TextSize = 11,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				ZIndex = 14,
+				Parent = card,
+			}) :: TextLabel
+			self.UI:RegisterTheme(descLbl, "TextColor3", "TextSecondary")
+		end
+
+		local track = create("Frame", {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -14, 0.5, 0),
+			Size = UDim2.fromOffset(48, 26),
+			BackgroundColor3 = state and self.UI.Theme.Accent or self.UI.Theme.SurfaceActive,
+			BorderSizePixel = 0,
+			ZIndex = 14,
+			Parent = card,
+		}) :: Frame
+		addCorner(track, 13)
+
+		local knob = create("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = state and UDim2.new(1, -23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+			Size = UDim2.fromOffset(20, 20),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+			ZIndex = 15,
+			Parent = track,
+		}) :: Frame
+		addCorner(knob, 10)
+
+		local function applyState(newVal: boolean, fireCb: boolean)
+			state = newVal
+			tween(track, 0.18, {
+				BackgroundColor3 = state and self.UI.Theme.Accent or self.UI.Theme.SurfaceActive,
+			})
+			tween(knob, 0.18, {
+				Position = state and UDim2.new(1, -23, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+			}, Enum.EasingStyle.Back)
+			if fireCb then
+				callback(state)
+			end
+		end
+
+		table.insert(self.UI.ThemeCallbacks, function(theme, isRgb)
+			if not track or not track.Parent then
+				return
+			end
+			local targetColor = state and theme.Accent or theme.SurfaceActive
+			if isRgb then
+				if state then
+					track.BackgroundColor3 = theme.Accent
+				end
+			else
+				tween(track, 0.2, { BackgroundColor3 = targetColor })
+			end
+		end)
+
+		self.UI.Janitor:Add(card.Activated:Connect(function()
+			playTapSound()
+			applyState(not state, true)
+		end))
+
+		return {
+			Set = function(_, v: boolean)
+				applyState(v, true)
+			end,
+			Get = function(): boolean
+				return state
+			end,
+		}
+	end
+
+	-- Сенсорный ползунок (блокирует скролл страницы во время перетаскивания)
+	function tab:AddSlider(text: string, minVal: number, maxVal: number, defaultVal: number, step: number?, suffix: string?, callback: (number) -> ())
+		self.UI.WidgetCount += 1
+		step = step or 1
+		suffix = suffix or ""
+		local currentVal = math.clamp(defaultVal, minVal, maxVal)
+
+		local card = create("Frame", {
+			Size = UDim2.new(1, 0, 0, 66),
+			BorderSizePixel = 0,
+			LayoutOrder = self:_nextOrder(),
+			ZIndex = 13,
+			Parent = self.Page,
+		}) :: Frame
+		local corner = addCorner(card, 10)
+		local stroke = addStroke(card, self.UI.Theme.Border, 1, 0.5)
+		self.UI:RegisterTheme(card, "BackgroundColor3", "Surface", "GlassSurfaceAlpha")
+		self.UI:RegisterTheme(stroke, "Color", "Border")
+		self.UI:RegisterCorner(corner, 0.85)
+
+		local titleLbl = create("TextLabel", {
+			Position = UDim2.fromOffset(14, 10),
+			Size = UDim2.new(0.68, -14, 0, 20),
+			BackgroundTransparency = 1,
+			Text = text,
+			Font = Enum.Font.GothamSemibold,
+			TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 14,
+			Parent = card,
+		}) :: TextLabel
+		self.UI:RegisterTheme(titleLbl, "TextColor3", "TextPrimary")
+
+		local valueLbl = create("TextLabel", {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -14, 0, 10),
+			Size = UDim2.new(0.32, -14, 0, 20),
+			BackgroundTransparency = 1,
+			Text = "",
+			Font = Enum.Font.GothamBold,
+			TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 14,
+			Parent = card,
+		}) :: TextLabel
+		self.UI:RegisterTheme(valueLbl, "TextColor3", "Accent")
+
+		-- Увеличенная сенсорная зона нажатия
+		local hitArea = create("Frame", {
+			Position = UDim2.new(0, 14, 0, 32),
+			Size = UDim2.new(1, -28, 0, 28),
+			BackgroundTransparency = 1,
+			Active = true,
+			ZIndex = 15,
+			Parent = card,
+		}) :: Frame
+
+		local track = create("Frame", {
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromScale(0, 0.5),
+			Size = UDim2.new(1, 0, 0, 6),
+			BorderSizePixel = 0,
+			ZIndex = 14,
+			Parent = hitArea,
+		}) :: Frame
+		addCorner(track, 3)
+		self.UI:RegisterTheme(track, "BackgroundColor3", "SurfaceActive")
+
+		local fill = create("Frame", {
+			Size = UDim2.new(0, 0, 1, 0),
+			BorderSizePixel = 0,
+			ZIndex = 15,
+			Parent = track,
+		}) :: Frame
+		addCorner(fill, 3)
+		self.UI:RegisterTheme(fill, "BackgroundColor3", "Accent")
+
+		local thumb = create("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0, 0.5),
+			Size = UDim2.fromOffset(18, 18),
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+			ZIndex = 16,
+			Parent = track,
+		}) :: Frame
+		addCorner(thumb, 9)
+		local thumbStroke = addStroke(thumb, self.UI.Theme.Accent, 2, 0.1)
+		self.UI:RegisterTheme(thumbStroke, "Color", "Accent")
+
+		local function formatVal(v: number): string
+			if step < 1 then
+				return string.format("%.2f%s", v, suffix)
+			end
+			return string.format("%d%s", math.floor(v + 0.5), suffix)
+		end
+
+		local function setValue(v: number, fireCb: boolean)
+			local snapped = math.floor((v - minVal) / step + 0.5) * step + minVal
+			currentVal = math.clamp(snapped, minVal, maxVal)
+			local pct = (currentVal - minVal) / math.max(0.0001, (maxVal - minVal))
+			fill.Size = UDim2.new(pct, 0, 1, 0)
+			thumb.Position = UDim2.new(pct, 0, 0.5, 0)
+			valueLbl.Text = formatVal(currentVal)
+			if fireCb then
+				callback(currentVal)
+			end
+		end
+
+		local function updateFromX(x: number)
+			local left = track.AbsolutePosition.X
+			local width = math.max(1, track.AbsoluteSize.X)
+			local pct = math.clamp((x - left) / width, 0, 1)
+			setValue(minVal + (maxVal - minVal) * pct, true)
+		end
+
+		setValue(currentVal, false)
+
+		local sliding = false
+		local slideInput: InputObject? = nil
+
+		self.UI.Janitor:Add(hitArea.InputBegan:Connect(function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				if slideInput ~= nil then
+					return
+				end
+				sliding = true
+				slideInput = input
+				self.Page.ScrollingEnabled = false
+				updateFromX(input.Position.X)
+			end
+		end))
+
+		self.UI.Janitor:Add(UserInputService.InputChanged:Connect(function(input)
+			if not sliding or input ~= slideInput then
+				return
+			end
+			if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+				updateFromX(input.Position.X)
+			end
+		end))
+
+		self.UI.Janitor:Add(UserInputService.InputEnded:Connect(function(input)
+			if sliding and input == slideInput then
+				sliding = false
+				slideInput = nil
+				self.Page.ScrollingEnabled = true
+			end
+		end))
+
+		return {
+			Set = function(_, v: number)
+				setValue(v, true)
+			end,
+			Get = function(): number
+				return currentVal
+			end,
+		}
+	end
+
+	-- Выпадающий список (Dropdown) с плавным раскрытием
+	function tab:AddDropdown(text: string, items: { string }, defaultItem: string?, callback: (string) -> ())
+		self.UI.WidgetCount += 1
+		local selected = defaultItem or items[1] or ""
+		local expanded = false
+		local itemHeight = 36
+		local closedHeight = 46
+		local openHeight = closedHeight + (#items * itemHeight) + 10
+
+		local container = create("Frame", {
+			Size = UDim2.new(1, 0, 0, closedHeight),
+			ClipsDescendants = true,
+			BorderSizePixel = 0,
+			LayoutOrder = self:_nextOrder(),
+			ZIndex = 13,
+			Parent = self.Page,
+		}) :: Frame
+		local corner = addCorner(container, 10)
+		local stroke = addStroke(container, self.UI.Theme.Border, 1, 0.5)
+		self.UI:RegisterTheme(container, "BackgroundColor3", "Surface", "GlassSurfaceAlpha")
+		self.UI:RegisterTheme(stroke, "Color", "Border")
+		self.UI:RegisterCorner(corner, 0.85)
+
+		local headerBtn = create("TextButton", {
+			Size = UDim2.new(1, 0, 0, closedHeight),
+			BackgroundTransparency = 1,
+			Text = "",
+			AutoButtonColor = false,
+			ZIndex = 14,
+			Parent = container,
+		}) :: TextButton
+
+		local titleLbl = create("TextLabel", {
+			Position = UDim2.fromOffset(14, 0),
+			Size = UDim2.new(0.48, -14, 1, 0),
+			BackgroundTransparency = 1,
+			Text = text,
+			Font = Enum.Font.GothamSemibold,
+			TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 15,
+			Parent = headerBtn,
+		}) :: TextLabel
+		self.UI:RegisterTheme(titleLbl, "TextColor3", "TextPrimary")
+
+		local selectedLbl = create("TextLabel", {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -34, 0, 0),
+			Size = UDim2.new(0.52, -34, 1, 0),
+			BackgroundTransparency = 1,
+			Text = selected,
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 15,
+			Parent = headerBtn,
+		}) :: TextLabel
+		self.UI:RegisterTheme(selectedLbl, "TextColor3", "Accent")
+
+		local chevron = create("TextLabel", {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -12, 0.5, 0),
+			Size = UDim2.fromOffset(18, 18),
+			BackgroundTransparency = 1,
+			Text = "▾",
+			Font = Enum.Font.GothamBold,
+			TextSize = 14,
+			ZIndex = 15,
+			Parent = headerBtn,
+		}) :: TextLabel
+		self.UI:RegisterTheme(chevron, "TextColor3", "TextSecondary")
+
+		local listFrame = create("Frame", {
+			Position = UDim2.fromOffset(8, closedHeight),
+			Size = UDim2.new(1, -16, 0, #items * itemHeight + 4),
+			BackgroundTransparency = 1,
+			ZIndex = 14,
+			Parent = container,
+		}) :: Frame
+		create("UIListLayout", {
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 4),
+			Parent = listFrame,
+		})
+
+		local optionButtons = {}
+		local function refreshHighlight()
+			for optName, optBtn in pairs(optionButtons) do
+				if optName == selected then
+					optBtn.BackgroundColor3 = self.UI.Theme.AccentSoft
+					optBtn.TextColor3 = self.UI.Theme.TextPrimary
+				else
+					optBtn.BackgroundColor3 = self.UI.Theme.SurfaceElevated
+					optBtn.TextColor3 = self.UI.Theme.TextSecondary
+				end
+			end
+		end
+
+		local function setExpanded(state: boolean)
+			expanded = state
+			tween(container, 0.2, { Size = UDim2.new(1, 0, 0, expanded and openHeight or closedHeight) })
+			chevron.Text = expanded and "▴" or "▾"
+		end
+
+		for idx, opt in ipairs(items) do
+			local optBtn = create("TextButton", {
+				Size = UDim2.new(1, 0, 0, itemHeight - 4),
+				Text = opt,
+				Font = Enum.Font.GothamSemibold,
+				TextSize = 12,
+				AutoButtonColor = false,
+				LayoutOrder = idx,
+				ZIndex = 15,
+				Parent = listFrame,
+			}) :: TextButton
+			addCorner(optBtn, 8)
+			optionButtons[opt] = optBtn
+
+			self.UI.Janitor:Add(optBtn.Activated:Connect(function()
+				playTapSound()
+				selected = opt
+				selectedLbl.Text = opt
+				refreshHighlight()
+				setExpanded(false)
+				callback(opt)
+			end))
+		end
+
+		table.insert(self.UI.ThemeCallbacks, function(_theme, isRgb)
+			if not isRgb then
+				refreshHighlight()
+			end
+		end)
+
+		refreshHighlight()
+		self.UI.Janitor:Add(headerBtn.Activated:Connect(function()
+			playTapSound()
+			refreshHighlight()
+			setExpanded(not expanded)
+		end))
+
+		return {
+			Set = function(_, opt: string)
+				selected = opt
+				selectedLbl.Text = opt
+				refreshHighlight()
+				callback(opt)
+			end,
+			Get = function(): string
+				return selected
+			end,
+		}
+	end
+
+	-- Поле ввода текста (удобное для экранной клавиатуры)
+	function tab:AddTextInput(labelText: string, placeholder: string, onSubmit: (string) -> ())
+		self.UI.WidgetCount += 1
+		local card = create("Frame", {
+			Size = UDim2.new(1, 0, 0, 74),
+			BorderSizePixel = 0,
+			LayoutOrder = self:_nextOrder(),
+			ZIndex = 13,
+			Parent = self.Page,
+		}) :: Frame
+		local corner = addCorner(card, 10)
+		local stroke = addStroke(card, self.UI.Theme.Border, 1, 0.5)
+		self.UI:RegisterTheme(card, "BackgroundColor3", "Surface", "GlassSurfaceAlpha")
+		self.UI:RegisterTheme(stroke, "Color", "Border")
+		self.UI:RegisterCorner(corner, 0.85)
+
+		local titleLbl = create("TextLabel", {
+			Position = UDim2.fromOffset(14, 8),
+			Size = UDim2.new(1, -28, 0, 18),
+			BackgroundTransparency = 1,
+			Text = labelText,
+			Font = Enum.Font.GothamSemibold,
+			TextSize = 12,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 14,
+			Parent = card,
+		}) :: TextLabel
+		self.UI:RegisterTheme(titleLbl, "TextColor3", "TextSecondary")
+
+		local box = create("TextBox", {
+			Position = UDim2.fromOffset(14, 30),
+			Size = UDim2.new(1, -84, 0, 34),
+			Text = "",
+			PlaceholderText = placeholder,
+			ClearTextOnFocus = false,
+			Font = Enum.Font.Gotham,
+			TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 14,
+			Parent = card,
+		}) :: TextBox
+		addCorner(box, 8)
+		addPadding(box, 0, 10, 0, 10)
+		self.UI:RegisterTheme(box, "BackgroundColor3", "SurfaceElevated")
+		self.UI:RegisterTheme(box, "TextColor3", "TextPrimary")
+		self.UI:RegisterTheme(box, "PlaceholderColor3", "TextMuted")
+
+		local sendBtn = create("TextButton", {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -14, 0, 30),
+			Size = UDim2.fromOffset(56, 34),
+			Text = "ОК",
+			Font = Enum.Font.GothamBold,
+			TextSize = 13,
+			TextColor3 = Color3.new(1, 1, 1),
+			AutoButtonColor = false,
+			ZIndex = 14,
+			Parent = card,
+		}) :: TextButton
+		addCorner(sendBtn, 8)
+		self.UI:RegisterTheme(sendBtn, "BackgroundColor3", "Accent")
+
+		local function submit()
+			playTapSound()
+			onSubmit(box.Text)
+		end
+
+		self.UI.Janitor:Add(sendBtn.Activated:Connect(submit))
+		self.UI.Janitor:Add(box.FocusLost:Connect(function(enterPressed)
+			if enterPressed then
+				submit()
+			end
+		end))
+
+		return box
+	end
+
+	-- Палитра кнопок быстрого выбора цветовых тем
+	function tab:AddThemeSwatches(onSelect: (string) -> ())
+		self.UI.WidgetCount += 1
+		local card = create("Frame", {
+			Size = UDim2.new(1, 0, 0, 62),
+			BorderSizePixel = 0,
+			LayoutOrder = self:_nextOrder(),
+			ZIndex = 13,
+			Parent = self.Page,
+		}) :: Frame
+		local corner = addCorner(card, 10)
+		local stroke = addStroke(card, self.UI.Theme.Border, 1, 0.5)
+		self.UI:RegisterTheme(card, "BackgroundColor3", "Surface", "GlassSurfaceAlpha")
+		self.UI:RegisterTheme(stroke, "Color", "Border")
+		self.UI:RegisterCorner(corner, 0.85)
+
+		local lbl = create("TextLabel", {
+			Position = UDim2.fromOffset(14, 0),
+			Size = UDim2.new(0.45, -14, 1, 0),
+			BackgroundTransparency = 1,
+			Text = "Быстрый цвет темы",
+			Font = Enum.Font.GothamSemibold,
+			TextSize = 13,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 14,
+			Parent = card,
+		}) :: TextLabel
+		self.UI:RegisterTheme(lbl, "TextColor3", "TextPrimary")
+
+		local row = create("Frame", {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -14, 0.5, 0),
+			Size = UDim2.fromOffset(#THEME_ORDER * 38, 34),
+			BackgroundTransparency = 1,
+			ZIndex = 14,
+			Parent = card,
+		}) :: Frame
+		create("UIListLayout", {
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 8),
+			Parent = row,
+		})
+
+		for _, key in ipairs(THEME_ORDER) do
+			local themeDef = THEMES[key]
+			local chip = create("TextButton", {
+				Size = UDim2.fromOffset(30, 30),
+				BackgroundColor3 = themeDef.Swatch,
+				Text = "",
+				AutoButtonColor = false,
+				ZIndex = 15,
+				Parent = row,
+			}) :: TextButton
+			addCorner(chip, 15)
+			addStroke(chip, Color3.new(1, 1, 1), 1.5, 0.45)
+
+			self.UI.Janitor:Add(chip.Activated:Connect(function()
+				playTapSound()
+				onSelect(key)
+			end))
+		end
+	end
+
+	table.insert(self.Tabs, tab)
+	self.Janitor:Add(btn.Activated:Connect(function()
+		playTapSound()
+		self.ActiveTab = tab
+		self:_updateTabVisuals(tab)
+	end))
+
+	if not self.ActiveTab then
+		self.ActiveTab = tab
+		self:_updateTabVisuals(tab)
+	end
+
+	return tab
+end
+
+function HarmonyUI:Destroy()
+	if self.Destroyed then
+		return
+	end
+	self.Destroyed = true
+	self.BlurEnabled = false
+	if self.BlurInstance and self.BlurInstance.Parent then
+		self.BlurInstance:Destroy()
+		self.BlurInstance = nil
+	end
+	self.Janitor:Cleanup()
+end
+
+-- ============================================================================
+-- 6. СБОРКА ГОТОВОГО МОБИЛЬНОГО ДАШБОРДА (5 ВКЛАДОК)
+-- ============================================================================
+
+local ui = HarmonyUI.new({
+	Title = "HARMONY UI",
+	Subtitle = "Mobile Edition • v2.0",
+	Theme = "ObsidianGlass",
+	GlassEnabled = true,
+	StartOpen = true,
+})
+
+local tabHome = ui:CreateTab("Главная", "◉")
+local tabVisual = ui:CreateTab("Камера", "◈")
+local tabThemes = ui:CreateTab("Темы", "✦")
+local tabTools = ui:CreateTab("Демо", "⚙")
+local tabAbout = ui:CreateTab("Инфо", "ℹ")
+
+-- --- Вкладка 1: Главная / Телеметрия ---
+tabHome:AddSection("Телеметрия в реальном времени")
+local fpsCard = tabHome:AddInfoCard("Частота кадров (FPS)", "—")
+local pingCard = tabHome:AddInfoCard("Задержка сети (Ping)", "—")
+local deviceCard = tabHome:AddInfoCard("Тип устройства", getDeviceLabel())
+local vpCard = tabHome:AddInfoCard("Разрешение экрана", "—")
+local playersCard = tabHome:AddInfoCard("Игроков на сервере", tostring(#Players:GetPlayers()))
+
+tabHome:AddSection("Быстрые действия")
+tabHome:AddButton("Проверить уведомление", "Отправляет тестовый Toast со шкалой времени", function()
+	ui:Notify("Harmony UI", "Сенсорное управление работает стабильно!", "Success", 3.0)
+end)
+tabHome:AddButton("Сбросить позицию окна", "Возвращает главное окно точно по центру", function()
+	ui:ResetWindowPosition()
+end)
+
+-- --- Вкладка 2: Визуал и Камера ---
+tabVisual:AddSection("Камера игрока")
+local defaultFov = getCamera().FieldOfView
+local fovSlider = tabVisual:AddSlider("Поле зрения (FOV)", 40, 120, defaultFov, 1, "°", function(val)
+	local cam = getCamera()
+	if cam then
+		cam.FieldOfView = val
+	end
+end)
+
+tabVisual:AddButton("Вернуть стандартный FOV", "Сбрасывает угол обзора до 70°", function()
+	fovSlider:Set(70)
+	ui:Notify("Камера", "Угол обзора восстановлен (70°).", "Info", 2.2)
+end)
+
+tabVisual:AddSection("Эффекты окружения")
+tabVisual:AddToggle("Размытие фона (Blur)", "Мягкий фокус на интерфейсе, когда окно открыто", false, function(state)
+	ui:SetBlur(state)
+end)
+
+tabVisual:AddToggle("Стеклянный режим (Glass)", "Лёгкая полупрозрачность карточек и фона", true, function(state)
+	ui:SetGlass(state)
+end)
+
+tabVisual:AddToggle("Динамичный RGB-акцент", "Плавная смена оттенка всех акцентных элементов", false, function(state)
+	ui:SetRgbAccent(state)
+end)
+
+-- --- Вкладка 3: Темы и Адаптивность ---
+tabThemes:AddSection("Цветовые схемы")
+tabThemes:AddThemeSwatches(function(themeKey)
+	ui:SetRgbAccent(false)
+	ui:SetTheme(themeKey)
+	ui:Notify("Тема обновлена", "Применена схема: " .. THEMES[themeKey].DisplayName, "Success", 2.2)
+end)
+
+local themeLabels = {}
+local labelToKey = {}
+for _, key in ipairs(THEME_ORDER) do
+	local display = THEMES[key].DisplayName
+	table.insert(themeLabels, display)
+	labelToKey[display] = key
+end
+
+tabThemes:AddDropdown("Выбор темы из списка", themeLabels, THEMES[ui.ThemeName].DisplayName, function(chosen)
+	local key = labelToKey[chosen]
+	if key then
+		ui:SetRgbAccent(false)
+		ui:SetTheme(key)
+	end
+end)
+
+tabThemes:AddSection("Геометрия под экран")
+tabThemes:AddSlider("Масштаб интерфейса", 0.72, 1.28, 1.0, 0.02, "×", function(val)
+	ui:SetScale(val)
+end)
+
+tabThemes:AddSlider("Скругление углов", 4, 22, 12, 1, " px", function(val)
+	ui:SetCornerRadius(val)
+end)
+
+tabThemes:AddToggle("Звуковой отклик тапов", "Короткий клик при нажатии элементов", false, function(state)
+	CONFIG.SoundEnabled = state
+end)
+
+-- --- Вкладка 4: Демо-песочница ---
+tabTools:AddSection("Тест ввода и уведомлений")
+tabTools:AddTextInput("Своё сообщение", "Введите текст для Toast...", function(txt)
+	local clean = (txt ~= "" and txt) or "Пустое сообщение"
+	ui:Notify("Пользовательский ввод", clean, "Info", 3.5)
+end)
+
+tabTools:AddDropdown("Режим производительности", { "Баланс", "Эко (телефон)", "Максимальный UI" }, "Баланс", function(mode)
+	if mode == "Эко (телефон)" then
+		ui:SetGlass(false)
+		ui:SetBlur(false)
+		ui:Notify("Режим", "Эко-режим: прозрачность и размытие отключены.", "Warning", 2.8)
+	elseif mode == "Максимальный UI" then
+		ui:SetGlass(true)
+		ui:SetBlur(true)
+		ui:Notify("Режим", "Включены стекло и размытие фона.", "Success", 2.8)
+	else
+		ui:SetGlass(true)
+		ui:SetBlur(false)
+		ui:Notify("Режим", "Стандартный сбалансированный вид.", "Info", 2.5)
+	end
+end)
+
+tabTools:AddSection("Примеры статусов Toast")
+tabTools:AddButton("Предупреждение (Warning)", "Показать янтарное оповещение", function()
+	ui:Notify("Внимание", "Батарея или сеть могут замедлять анимации.", "Warning", 3.0)
+end)
+tabTools:AddButton("Ошибка (Error)", "Показать красное оповещение", function()
+	ui:Notify("Тест ошибки", "Демонстрация критического уведомления.", "Error", 3.0)
+end)
+
+-- --- Вкладка 5: О системе ---
+tabAbout:AddSection("Сведения о сборке")
+tabAbout:AddInfoCard("Версия библиотеки", "2.0.0 Mobile")
+tabAbout:AddInfoCard("Игрок", LocalPlayer.DisplayName)
+local widgetsCard = tabAbout:AddInfoCard("Активных элементов", tostring(ui.WidgetCount))
+
+tabAbout:AddSection("Управление жизненным циклом")
+tabAbout:AddButton("Свернуть в кнопку", "Скрыть окно до нажатия плавающей иконки H", function()
+	ui:SetOpen(false)
+end)
+tabAbout:AddButton("Полностью выгрузить GUI", "Открывает окно подтверждения перед очисткой", function()
+	ui:ShowConfirm(
+		"Выгрузить Harmony UI?",
+		"Все соединения, эффекты размытия и окна будут безопасно удалены.",
+		"Удалить",
+		function()
+			ui:Destroy()
+		end
+	)
+end)
+
+-- Обновление счётчика виджетов после создания всех элементов
+widgetsCard:SetValue(tostring(ui.WidgetCount))
+
+-- Живой цикл телеметрии (FPS, Ping, Viewport, Players)
+do
+	local frameCount = 0
+	local elapsed = 0
+	ui.Janitor:Add(RunService.RenderStepped:Connect(function(dt)
+		if ui.Destroyed then
+			return
+		end
+		frameCount += 1
+		elapsed += dt
+		if elapsed >= 0.5 then
+			local fps = math.floor((frameCount / elapsed) + 0.5)
+			frameCount = 0
+			elapsed = 0
+
+			fpsCard:SetValue(tostring(fps) .. " fps")
+			if fps >= 50 then
+				fpsCard:SetColor(ui.Theme.Success)
+			elseif fps >= 30 then
+				fpsCard:SetColor(ui.Theme.Warning)
+			else
+				fpsCard:SetColor(ui.Theme.Danger)
+			end
+
+			local ping = getPingMs()
+			pingCard:SetValue(tostring(ping) .. " ms")
+			if ping <= 90 then
+				pingCard:SetColor(ui.Theme.Success)
+			elseif ping <= 180 then
+				pingCard:SetColor(ui.Theme.Warning)
+			else
+				pingCard:SetColor(ui.Theme.Danger)
+			end
+
+			local vp = getViewportSize()
+			vpCard:SetValue(string.format("%d × %d", math.floor(vp.X), math.floor(vp.Y)))
+			deviceCard:SetValue(getDeviceLabel())
+			playersCard:SetValue(tostring(#Players:GetPlayers()))
+		end
+	end))
+end
+
+-- Приветственное уведомление
+task.defer(function()
+	ui:Notify("Harmony UI готов", "Перетащи кнопку «H» или шапку окна в любое место.", "Info", 4.0)
+end)
+
+return ui
